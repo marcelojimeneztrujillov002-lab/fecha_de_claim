@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Recojo de Premio</title>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    max-width: 500px;
+    margin: 0 auto;
+    padding: 30px 20px;
+    min-height: 100vh;
+    background: radial-gradient(circle at top, #262230 0%, #16131d 55%, #0a0810 100%);
+    color: #f1e9d8;
+  }
+
+  #resultado {
+    margin-top: 10px;
+    background: linear-gradient(160deg, #1e1a27 0%, #14111c 100%);
+    border: 1px solid #4a3d63;
+    border-radius: 16px;
+    padding: 28px 22px;
+    box-shadow:
+      0 0 0 1px rgba(212, 175, 55, 0.25),
+      0 10px 30px rgba(0, 0, 0, 0.55);
+    position: relative;
+    overflow: hidden;
+  }
+
+  #resultado::before {
+    content: "";
+    position: absolute;
+    top: -40%; left: -20%;
+    width: 140%; height: 140%;
+    background: radial-gradient(circle, rgba(212,175,55,0.08) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .top-banner {
+    text-align: center;
+    font-size: 12px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #d4af37;
+    margin-bottom: 18px;
+    font-weight: 600;
+  }
+
+  .error { color: #e0567c; text-align: center; }
+  .cargando { color: #b7aacb; text-align: center; }
+
+  .mensaje { font-size: 16px; margin-bottom: 16px; line-height: 1.5; color: #f1e9d8; }
+  .sala-nombre {
+    font-weight: 700;
+    color: #d4af37;
+    text-shadow: 0 0 8px rgba(212,175,55,0.5);
+  }
+
+  .fecha-lista { list-style: none; padding: 0; margin: 0 0 22px 0; }
+  .fecha-item {
+    display: block;
+    padding: 14px 16px;
+    border: 1px solid #453a5c;
+    background: #201c2b;
+    border-radius: 10px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, transform .1s ease;
+  }
+  .fecha-item label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-size: 15px;
+    color: #ece3d2;
+  }
+  .fecha-item:hover { border-color: #8a5cd6; background: #26213a; }
+  .fecha-item input {
+    margin-right: 12px;
+    accent-color: #8a5cd6;
+    width: 17px;
+    height: 17px;
+  }
+  .fecha-item:has(input:checked) {
+    border-color: #d4af37;
+    background: linear-gradient(90deg, rgba(212,175,55,0.12), rgba(138,92,214,0.10));
+    box-shadow: 0 0 0 1px rgba(212,175,55,0.3);
+  }
+
+  #btnEnviar {
+    display: block;
+    width: 100%;
+    padding: 14px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, #d4af37 0%, #b8860b 50%, #8a5cd6 130%);
+    color: #17121f;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35);
+    transition: transform .1s ease, box-shadow .15s ease;
+  }
+  #btnEnviar:disabled { background: #4a4458; color: #928aa0; cursor: not-allowed; box-shadow: none; }
+  #btnEnviar:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(212, 175, 55, 0.5); }
+  #btnEnviar:active:not(:disabled) { transform: translateY(0); }
+
+  #qrcode {
+    display: flex;
+    justify-content: center;
+    margin: 22px 0;
+    padding: 16px;
+    background: #f1e9d8;
+    border-radius: 12px;
+    box-shadow: 0 0 0 3px #d4af37, 0 0 20px rgba(212,175,55,0.4);
+    width: fit-content;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .fecha-destacada {
+    color: #b98cff;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+
+<div class="top-banner">✦ Sorteo &amp; Premios ✦</div>
+<div id="resultado" class="cargando">Cargando...</div>
+
+<script>
+  const POST_URL = "https://n8n.dataroomperu.com/webhook/a6ac8fbc-d1f5-4d60-853f-e232b941ce06";
+  const ENVIAR_URL = "https://n8n.dataroomperu.com/webhook/4dc4940e-7a66-48e3-a1bd-098848baa6fa";
+
+  let salaData = null;
+  let hashUrl = null;
+
+  function getHashParam() {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("hash");
+  }
+
+  async function consultarSala() {
+    const contenedor = document.getElementById("resultado");
+    hashUrl = getHashParam();
+
+    if (!hashUrl) {
+      contenedor.className = "error";
+      contenedor.textContent = "No se encontró el parámetro 'hash' en la URL.";
+      return;
+    }
+
+    try {
+      const response = await fetch(POST_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hash: hashUrl })
+      });
+
+      if (!response.ok) {
+        throw new Error("Error del servidor: " + response.status);
+      }
+
+      const data = await response.json();
+      salaData = data;
+      mostrarResultado(data);
+    } catch (err) {
+      contenedor.className = "error";
+      contenedor.textContent = "Error al consultar: " + err.message;
+    }
+  }
+
+  function mostrarResultado(data) {
+    const contenedor = document.getElementById("resultado");
+    contenedor.className = "";
+
+    // Si el QR ya fue activado previamente, mostramos directo esa vista
+    if (data.qr_activado) {
+      mostrarConfirmacionFinal(
+        data.qr_activado.qr,
+        data.qr_activado.fecha,
+        data.qr_activado.sala
+      );
+      return;
+    }
+
+    let html = `<p class="mensaje">🎉 ¡Felicidades! Podrá recoger su premio en la sala <span class="sala-nombre">${data.sala}</span>.</p>`;
+    html += `<p class="mensaje">Elija la fecha para ir a recoger su premio:</p>`;
+
+    html += `<ul class="fecha-lista">`;
+    if (Array.isArray(data.fechas) && data.fechas.length > 0) {
+      data.fechas.forEach((f, i) => {
+        html += `
+          <li class="fecha-item">
+            <label>
+              <input type="radio" name="fecha" value="${f.id}" data-fecha="${f.fecha}" ${i === 0 ? "checked" : ""}>
+              ${f.fecha}
+            </label>
+          </li>`;
+      });
+    } else {
+      html += "<li>No hay fechas disponibles.</li>";
+    }
+    html += `</ul>`;
+
+    html += `<button id="btnEnviar">Confirmar fecha</button>`;
+
+    contenedor.innerHTML = html;
+
+    document.getElementById("btnEnviar").addEventListener("click", enviarFechaElegida);
+  }
+
+  async function enviarFechaElegida() {
+    const seleccion = document.querySelector('input[name="fecha"]:checked');
+    const btn = document.getElementById("btnEnviar");
+
+    if (!seleccion) {
+      Swal.fire({
+        icon: "warning",
+        title: "Falta seleccionar",
+        text: "Por favor elija una fecha.",
+        confirmButtonColor: "#8a5cd6"
+      });
+      return;
+    }
+
+    const idFecha = Number(seleccion.value);
+    const fechaTexto = seleccion.dataset.fecha;
+    btn.disabled = true;
+
+    // Animación de carga
+    Swal.fire({
+      title: "Enviando...",
+      text: "Estamos confirmando su fecha",
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      background: "#1e1a27",
+      color: "#f1e9d8",
+      didOpen: () => {
+        Swal.showLoading();
+      }
+    });
+
+    try {
+      const response = await fetch(ENVIAR_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          hash: hashUrl,
+          id_fecha: idFecha,
+          id_campania: salaData.id_sala,
+          fecha: fechaTexto
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error("Error del servidor: " + response.status);
+      }
+
+      const data = await response.json();
+      const hashRespuesta = data.hash;
+
+      Swal.close();
+      mostrarConfirmacionFinal(hashRespuesta, fechaTexto, salaData.sala);
+
+    } catch (err) {
+      btn.disabled = false;
+      Swal.fire({
+        icon: "error",
+        title: "Error al enviar",
+        text: err.message,
+        background: "#1e1a27",
+        color: "#f1e9d8",
+        confirmButtonColor: "#8a5cd6"
+      });
+    }
+  }
+
+  function mostrarConfirmacionFinal(hashRespuesta, fechaTexto, salaNombre) {
+    const contenedor = document.getElementById("resultado");
+
+    let html = `<p class="mensaje">✅ ¡Su fecha ya fue enviada!</p>`;
+    html += `<p class="mensaje">Puede utilizar este código QR en la sala <span class="sala-nombre">${salaNombre}</span> el día <span class="fecha-destacada">${fechaTexto}</span>.</p>`;
+    html += `<div id="qrcode"></div>`;
+
+    contenedor.innerHTML = html;
+
+    const qrContainer = document.getElementById("qrcode");
+    if (hashRespuesta) {
+      new QRCode(qrContainer, {
+        text: hashRespuesta,
+        width: 200,
+        height: 200,
+        colorDark: "#17121f",
+        colorLight: "#f1e9d8"
+      });
+    } else {
+      qrContainer.textContent = "No se recibió código para generar el QR.";
+    }
+  }
+
+  consultarSala();
+</script>
+
+</body>
+</html>
