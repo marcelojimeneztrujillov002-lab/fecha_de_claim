@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Recojo de Premio</title>
+<title>Recojo de Premios Money Money</title>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
@@ -170,6 +170,7 @@
 
       const data = await response.json();
       salaData = data;
+      console.log(salaData)
       mostrarResultado(data);
     } catch (err) {
       contenedor.className = "error";
@@ -181,13 +182,14 @@
     const contenedor = document.getElementById("resultado");
     contenedor.className = "";
 
-    // Si el QR ya fue activado previamente, mostramos directo esa vista
-    if (data.qr_activado) {
-      mostrarConfirmacionFinal(
-        data.qr_activado.qr,
-        data.qr_activado.fecha,
-        data.qr_activado.sala
-      );
+    // Si el claim ya fue activado previamente, mostramos directo la confirmación
+    if (data.ya_activo) {
+      if (!data.fecha_disponible) {
+        contenedor.className = "error";
+        contenedor.textContent = "Su premio ya fue activado, pero no tiene una fecha de redención asignada. Por favor contacte a soporte.";
+        return;
+      }
+      mostrarConfirmacionFinal(hashUrl, data.fecha_disponible, data.sala, data.premio);
       return;
     }
 
@@ -283,11 +285,14 @@
     }
   }
 
-  function mostrarConfirmacionFinal(hashRespuesta, fechaTexto, salaNombre) {
+  function mostrarConfirmacionFinal(hashRespuesta, fechaTexto, salaNombre, premioNombre) {
     const contenedor = document.getElementById("resultado");
 
-    let html = `<p class="mensaje">✅ ¡Su fecha ya fue enviada!</p>`;
+    let html = `<p class="mensaje">✅ ¡Su fecha ya fue confirmada!</p>`;
     html += `<p class="mensaje">Puede utilizar este código QR en la sala <span class="sala-nombre">${salaNombre}</span> el día <span class="fecha-destacada">${fechaTexto}</span>.</p>`;
+    if (premioNombre) {
+      html += `<p class="mensaje">Premio: <span class="sala-nombre">${premioNombre}</span></p>`;
+    }
     html += `<div id="qrcode"></div>`;
 
     contenedor.innerHTML = html;
